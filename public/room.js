@@ -256,10 +256,14 @@ async function init() {
       audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 48000, channelCount: 1 },
     });
   } catch (e) {
-    alert('Camera/microphone access is needed to join. ' + e.message);
+    $('join').textContent = 'Camera/mic blocked';
+    $('camError').hidden = false;
+    $('camError').textContent = 'Allow camera and microphone access (click the camera icon in the address bar), then reload this page. Error: ' + e.message;
     return;
   }
   $('preview').srcObject = localStream;
+  $('join').disabled = false;
+  $('join').textContent = 'Join';
   pump(); // upload anything left over from a previous crash/reload
 }
 
