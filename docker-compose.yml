@@ -1,0 +1,32 @@
+# Production setup: the studio app + Caddy (automatic free HTTPS certificates).
+# Settings come from .env (created by deploy/setup.sh): DOMAIN, HOST_PASSWORD.
+services:
+  studio:
+    build: .
+    restart: unless-stopped
+    environment:
+      HOST_PASSWORD: ${HOST_PASSWORD}
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data          # recordings live in /opt/podcast-studio/data on the Droplet
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - studio
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -34,7 +34,23 @@ It prints a `https://something.trycloudflare.com` address. Open your studio thro
 
 > The **Start recording** button only appears for the host, meaning whoever created the studio (or signed in with the host password). Guests don't see it.
 
-## Put it online (Railway, about $5/month)
+## Put it online on a DigitalOcean Droplet (recommended, about $6/month)
+
+1. In DigitalOcean, **Create → Droplets**: Ubuntu 24.04, Basic, Regular, **$6/month** (1 GB RAM, 25 GB disk). Use a region near you, and pick password or SSH key, whichever you prefer.
+2. Copy the Droplet's **IP address**.
+3. In your DNS provider (GoDaddy: **My Products → Domain → DNS → Add New Record**), add an **A** record with name `studio` and value set to the Droplet IP.
+4. In DigitalOcean, open the Droplet and click **Console** (top-right). Paste this, replacing the domain with yours:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/SocialVideoStudios/PodCast/main/deploy/setup.sh | sudo bash -s -- studio.yourdomain.com
+   ```
+   It asks you to choose a host password, then installs everything. HTTPS is set up automatically (via Caddy and Let's Encrypt).
+5. Open `https://studio.yourdomain.com` and sign in.
+
+**Updating** after new code is pushed to GitHub: open the Droplet console and run `sudo bash /opt/podcast-studio/deploy/setup.sh`.
+**Recordings** are stored in `/opt/podcast-studio/data` on the Droplet. The 25 GB disk holds roughly 6–7 person-hours of 1080p. Delete sessions after downloading them, or attach a DigitalOcean Volume for more space.
+**MP4 conversion** on a $6 Droplet takes roughly as long as the recording itself. WAV downloads are quick.
+
+## Alternative: Railway (Railway, about $5/month)
 
 This gives you a permanent link that works without your Mac being on.
 
