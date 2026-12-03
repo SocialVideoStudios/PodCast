@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Studio · Podcast Studio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Lobby: pick a name and preview camera -->
+  <div id="lobby" class="center">
+    <div class="card">
+      <h1>Join the studio</h1>
+      <div class="tile" style="margin-bottom:16px"><video id="preview" autoplay playsinline muted></video></div>
+      <input id="name" placeholder="Your name" style="width:100%;margin-bottom:12px" />
+      <button class="primary" id="join" style="width:100%">Join</button>
+      <p class="muted">Tip: wear headphones to avoid echo on the recording.</p>
+    </div>
+  </div>
+
+  <!-- Studio -->
+  <div id="studio" hidden>
+    <header>
+      <strong>🎙️ Podcast Studio</strong>
+      <span id="recBadge" class="badge">Not recording</span>
+      <span id="timer" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="copyLink">Copy invite link</button>
+      <a id="recLink" target="_blank">Recordings ↗</a>
+    </header>
+    <div id="grid"></div>
+    <footer>
+      <button id="mic">🎤 Mic on</button>
+      <button id="cam">📷 Camera on</button>
+      <button id="record" class="rec" hidden>● Start recording</button>
+      <button id="leave">Leave</button>
+    </footer>
+    <div id="status"></div>
+  </div>
+
+  <script src="/room.js"></script>
+</body>
+</html>

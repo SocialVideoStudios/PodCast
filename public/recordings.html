@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recordings · Podcast Studio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <h1>Recordings</h1>
+    <p class="muted">Each person gets their own file. "Still uploading" means that person's browser is still sending chunks — keep their tab open until it finishes. This page refreshes every 5 seconds.</p>
+    <div id="list">Loading…</div>
+  </div>
+  <script>
+    const room = location.pathname.split('/')[2];
+    const fmtBytes = (b) => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    async function load() {
+      const data = await (await fetch('/api/recordings/' + room)).json();
+      const list = document.getElementById('list');
+      if (!data.sessions.length) { list.innerHTML = '<p class="muted">No recordings yet.</p>'; return; }
+      list.innerHTML = data.sessions.map((s) => `
+        <div class="session">
+          <strong>${new Date(s.startedAt).toLocaleString()}</strong>
+          <table>
+            <tr><th>Person</th><th>Status</th><th>Size</th><th>Download</th></tr>
+            ${s.tracks.map((t) => {
+              const url = `/api/download/${room}/${s.session}/${t.track}`;
+              const status = t.complete ? '✅ Complete'
+                : t.totalChunks != null ? `⏳ Still uploading (${t.chunksReceived}/${t.totalChunks})`
+                : `⏳ Recording or uploading (${t.chunksReceived} chunks)`;
+              return `<tr>
+                <td>${esc(t.name)}</td><td>${status}</td><td>${fmtBytes(t.bytes)}</td>
+                <td><a href="${url}?format=webm">WebM</a>
+                  ${data.ffmpeg ? ` · <a href="${url}?format=mp4">MP4</a> · <a href="${url}?format=wav">WAV audio</a>` : ''}</td>
+              </tr>`;
+            }).join('')}
+          </table>
+        </div>`).join('');
+    }
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>

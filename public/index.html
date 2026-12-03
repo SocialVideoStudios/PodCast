@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Podcast Studio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="center">
+    <div class="card">
+      <h1>🎙️ Podcast Studio</h1>
+      <p class="muted">Each person is recorded in full quality on their own device. Files upload while you talk, so a shaky connection won't ruin the recording.</p>
+      <button class="primary" id="create">Create a studio</button>
+      <p class="muted" style="margin-top:20px">Use Chrome or Edge on a computer.</p>
+    </div>
+  </div>
+  <script>
+    document.getElementById('create').onclick = async () => {
+      const { id, hostKey } = await (await fetch('/api/rooms', { method: 'POST' })).json();
+      localStorage.setItem('hostKey:' + id, hostKey);
+      location.href = '/room/' + id;
+    };
+  </script>
+</body>
+</html>

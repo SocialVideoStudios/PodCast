@@ -1,0 +1,15 @@
+{
+  "name": "podcast-studio",
+  "version": "1.0.0",
+  "description": "Free self-hosted remote podcast recording studio",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.22.3",
+    "ws": "^8.23.1"
+  },
+  "private": true
+}
