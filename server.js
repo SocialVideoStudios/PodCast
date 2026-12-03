@@ -12,7 +12,8 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 
 const PORT = process.env.PORT || 3000;
-const DATA = path.join(__dirname, 'recordings');
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'recordings');
+const HOST_PASSWORD = process.env.HOST_PASSWORD || '';
 fs.mkdirSync(DATA, { recursive: true });
 
 const HAS_FFMPEG = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -20,26 +21,55 @@ const ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const valid = (...xs) => xs.every((x) => ID.test(String(x)));
 
 const app = express();
+app.set('trust proxy', true);
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/healthz', (req, res) => res.send('ok'));
+
+// ---------- host login ----------
+// The host signs in with HOST_PASSWORD and gets a signed cookie. Guests never need it.
+// If HOST_PASSWORD is not set (running on your own computer), whoever creates a studio is the host.
+const SECRET = crypto.createHash('sha256').update('podcast-studio:' + (HOST_PASSWORD || crypto.randomBytes(16).toString('hex'))).digest();
+const HOST_TOKEN = crypto.createHmac('sha256', SECRET).update('host').digest('hex');
+const cookies = (req) => Object.fromEntries(
+  (req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((x) => x.length === 2));
+const isHostReq = (req) => {
+  const t = cookies(req).host || '';
+  return t.length === HOST_TOKEN.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(HOST_TOKEN));
+};
+const setHostCookie = (req, res) =>
+  res.setHeader('Set-Cookie', `host=${HOST_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 90}${req.secure ? '; Secure' : ''}`);
+const requireHost = (req, res, next) => (isHostReq(req) ? next() : res.status(401).json({ error: 'Host sign-in required' }));
+
+app.get('/api/me', (req, res) => res.json({ host: isHostReq(req), passwordRequired: !!HOST_PASSWORD }));
+
+app.post('/api/login', express.json(), (req, res) => {
+  const given = Buffer.from(String(req.body.password || ''));
+  const want = Buffer.from(HOST_PASSWORD);
+  const ok = !HOST_PASSWORD || (given.length === want.length && crypto.timingSafeEqual(given, want));
+  if (!ok) return setTimeout(() => res.status(401).json({ error: 'Wrong password' }), 800);
+  setHostCookie(req, res);
+  res.json({ ok: true });
+});
 
 // ---------- rooms ----------
-// rooms: id -> { hostKey, peers: Map(peerId -> {ws, name, isHost}), recording: {sessionId, startedAt} | null }
+// rooms: id -> { peers: Map(peerId -> {ws, name, isHost}), recording: {sessionId, startedAt} | null }
 const rooms = new Map();
 const roomsFile = path.join(DATA, 'rooms.json');
 try {
-  for (const [id, hostKey] of Object.entries(JSON.parse(fs.readFileSync(roomsFile, 'utf8')))) {
-    rooms.set(id, { hostKey, peers: new Map(), recording: null });
+  for (const id of Object.keys(JSON.parse(fs.readFileSync(roomsFile, 'utf8')))) {
+    rooms.set(id, { peers: new Map(), recording: null });
   }
 } catch {}
 const saveRooms = () =>
-  fs.writeFileSync(roomsFile, JSON.stringify(Object.fromEntries([...rooms].map(([id, r]) => [id, r.hostKey]))));
+  fs.writeFileSync(roomsFile, JSON.stringify(Object.fromEntries([...rooms.keys()].map((id) => [id, true]))));
 
 app.post('/api/rooms', (req, res) => {
-  const id = crypto.randomBytes(4).toString('hex');
-  const hostKey = crypto.randomBytes(12).toString('hex');
-  rooms.set(id, { hostKey, peers: new Map(), recording: null });
+  if (HOST_PASSWORD && !isHostReq(req)) return res.status(401).json({ error: 'Host sign-in required' });
+  if (!HOST_PASSWORD) setHostCookie(req, res);
+  const id = crypto.randomBytes(6).toString('hex');
+  rooms.set(id, { peers: new Map(), recording: null });
   saveRooms();
-  res.json({ id, hostKey });
+  res.json({ id });
 });
 
 app.get('/room/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'room.html')));
@@ -86,7 +116,7 @@ app.post('/api/finalize/:room/:session/:track', express.json(), (req, res) => {
 const chunkFiles = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.part')).sort();
 
 // GET /api/recordings/:room -> list of sessions and tracks
-app.get('/api/recordings/:room', (req, res) => {
+app.get('/api/recordings/:room', requireHost, (req, res) => {
   const { room } = req.params;
   if (!valid(room)) return res.status(400).end();
   const roomDir = path.join(DATA, room);
@@ -114,7 +144,7 @@ app.get('/api/recordings/:room', (req, res) => {
 });
 
 // GET /api/download/:room/:session/:track?format=webm|mp4|wav
-app.get('/api/download/:room/:session/:track', async (req, res) => {
+app.get('/api/download/:room/:session/:track', requireHost, async (req, res) => {
   const { room, session, track } = req.params;
   if (!valid(room, session, track)) return res.status(400).end();
   const dir = path.join(DATA, room, session, track);
@@ -153,6 +183,14 @@ app.get('/api/download/:room/:session/:track', async (req, res) => {
   });
 });
 
+// DELETE /api/recordings/:room/:session -> remove a whole session from disk
+app.delete('/api/recordings/:room/:session', requireHost, (req, res) => {
+  const { room, session } = req.params;
+  if (!valid(room, session)) return res.status(400).end();
+  fs.rmSync(path.join(DATA, room, session), { recursive: true, force: true });
+  res.json({ ok: true });
+});
+
 // ---------- signaling over WebSocket ----------
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
@@ -162,7 +200,8 @@ const broadcast = (room, msg, exceptId) => {
   for (const [id, p] of room.peers) if (id !== exceptId) send(p.ws, msg);
 };
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const hostConn = isHostReq(req);
   let room = null;
   let peerId = null;
 
@@ -174,7 +213,7 @@ wss.on('connection', (ws) => {
       room = rooms.get(String(msg.room));
       if (!room) return send(ws, { type: 'error', message: 'Room not found' });
       peerId = crypto.randomBytes(6).toString('hex');
-      const isHost = msg.hostKey === room.hostKey;
+      const isHost = hostConn;
       const name = String(msg.name || 'Guest').slice(0, 40);
       const existing = [...room.peers].map(([id, p]) => ({ id, name: p.name, isHost: p.isHost }));
       room.peers.set(peerId, { ws, name, isHost });
@@ -212,5 +251,6 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, () => {
   console.log(`Podcast Studio running at http://localhost:${PORT}`);
+  console.log(HOST_PASSWORD ? 'Host password is ON.' : 'No HOST_PASSWORD set: anyone who opens this site can create studios (fine on your own computer).');
   console.log(HAS_FFMPEG ? 'ffmpeg found: MP4/WAV downloads enabled.' : 'ffmpeg not found: WebM downloads only.');
 });

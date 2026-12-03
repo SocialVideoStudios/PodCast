@@ -5,6 +5,7 @@ A tiny, free, self-hosted remote recording studio, a basic Riverside-style setup
 - **Live video call** between 2–4 people (peer-to-peer WebRTC)
 - **Local high-quality recording**: each person's browser records their own camera and mic at full quality (up to 1080p, 8 Mbps video, 256 kbps audio). Internet hiccups during the call don't affect the recording.
 - **Chunked uploads while you talk**: every 2 seconds a chunk is saved to the browser's storage and then uploaded. If someone's Wi-Fi drops, the chunks wait and retry. If they reload the page, uploading picks up where it stopped.
+- **Host password**: only you can create studios and download recordings. Guests just use the invite link.
 - **A separate file for each person**, downloadable as WebM, MP4 or WAV (MP4/WAV need ffmpeg).
 
 No accounts, subscriptions or paid services.
@@ -31,7 +32,24 @@ cloudflared tunnel --url http://localhost:3000
 
 It prints a `https://something.trycloudflare.com` address. Open your studio through **that** address, then use **Copy invite link** and send it to your guest.
 
-> Use the same browser you created the studio in. That browser holds the host key, which is what shows the **Start recording** button. Guests don't see it.
+> The **Start recording** button only appears for the host, meaning whoever created the studio (or signed in with the host password). Guests don't see it.
+
+## Put it online (Railway, about $5/month)
+
+This gives you a permanent link that works without your Mac being on.
+
+1. Sign up at [railway.com](https://railway.com) with your GitHub account, and choose the **Hobby** plan.
+2. Click **New Project → Deploy from GitHub repo** and pick this repo. Railway finds the `Dockerfile` and builds it (ffmpeg is included).
+3. Open the new service and go to **Variables**. Add:
+   - `HOST_PASSWORD` = a password only you know
+   - `DATA_DIR` = `/data`
+4. Right-click the service (or use the **+** button) → **Attach Volume**, and set the mount path to `/data`. Recordings are stored there. **Without a volume, recordings are deleted every time the app redeploys.**
+5. Go to **Settings → Networking → Generate Domain**. That's your studio's address. You can also add your own domain (like `studio.yourdomain.com`) there.
+6. Open the address, sign in with your host password, and create a studio.
+
+Every time you push to GitHub, Railway redeploys automatically. Don't push while a recording is in progress.
+
+**Storage:** at the default quality, 1080p video uses about **3.5 GB per person per hour**. Railway's Hobby volume starts at 5 GB and can be resized (billed per GB). Download your files after each session, then click **🗑 Delete** on the Recordings page to free up space.
 
 ## How to record
 
@@ -52,7 +70,7 @@ Each track starts within a fraction of a second of the others. To line them up e
 - **Chrome/Edge on desktop only.** Safari and phones aren't supported.
 - **Some strict networks (corporate or some mobile networks) can block the peer-to-peer call.** This only affects the call, not the local recording. The fix is a TURN relay server: run [coturn](https://github.com/coturn/coturn) yourself for free, then add it to `ICE` at the top of `public/room.js`.
 - **Audio is Opus at 256 kbps**, not uncompressed. That's transparent for podcasts, and the WAV download decodes it to 48 kHz PCM for your editor.
-- **No accounts or passwords.** Anyone with a room link can join, and anyone who knows a room ID can open its recordings page. Don't run it on a public server for sensitive content without adding a login.
+- **The host password protects creating studios and viewing, downloading or deleting recordings.** Guests only need the room link, so anyone who has a link can join that room's call. Always set `HOST_PASSWORD` when the site is online. Without it, anyone who finds the site can create studios.
 - The WebM download is stitched raw, so some players can't seek in it. The MP4 and WAV downloads fix that.
 
 ## Files

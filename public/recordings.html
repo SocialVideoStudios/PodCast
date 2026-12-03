@@ -9,7 +9,7 @@
 <body>
   <div class="wrap">
     <h1>Recordings</h1>
-    <p class="muted">Each person gets their own file. "Still uploading" means that person's browser is still sending chunks — keep their tab open until it finishes. This page refreshes every 5 seconds.</p>
+    <p class="muted">Download your files, then delete the recording to free up server space. Each person gets their own file. "Still uploading" means that person's browser is still sending chunks — keep their tab open until it finishes. This page refreshes every 5 seconds.</p>
     <div id="list">Loading…</div>
   </div>
   <script>
@@ -18,12 +18,17 @@
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
     async function load() {
-      const data = await (await fetch('/api/recordings/' + room)).json();
+      const res = await fetch('/api/recordings/' + room);
+      if (res.status === 401) { location.href = '/'; return; }
+      const data = await res.json();
       const list = document.getElementById('list');
       if (!data.sessions.length) { list.innerHTML = '<p class="muted">No recordings yet.</p>'; return; }
       list.innerHTML = data.sessions.map((s) => `
         <div class="session">
-          <strong>${new Date(s.startedAt).toLocaleString()}</strong>
+          <div style="display:flex;align-items:center;gap:12px">
+            <strong style="flex:1">${new Date(s.startedAt).toLocaleString()}</strong>
+            <button onclick="del('${s.session}')">🗑 Delete</button>
+          </div>
           <table>
             <tr><th>Person</th><th>Status</th><th>Size</th><th>Download</th></tr>
             ${s.tracks.map((t) => {
@@ -39,6 +44,11 @@
             }).join('')}
           </table>
         </div>`).join('');
+    }
+    async function del(session) {
+      if (!confirm('Delete this recording from the server for everyone? Download what you need first — this cannot be undone.')) return;
+      await fetch(`/api/recordings/${room}/${session}`, { method: 'DELETE' });
+      load();
     }
     load();
     setInterval(load, 5000);

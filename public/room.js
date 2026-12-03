@@ -5,7 +5,6 @@
 //    (bad Wi-Fi, server down), chunks stay on disk and retry — even after a reload.
 
 const roomId = location.pathname.split('/')[2];
-const hostKey = localStorage.getItem('hostKey:' + roomId);
 const trackId = sessionStorage.getItem('trackId') || Math.random().toString(36).slice(2, 12);
 sessionStorage.setItem('trackId', trackId);
 
@@ -191,7 +190,7 @@ async function flushIce(peer) {
 
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', room: roomId, name: myName, hostKey }));
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', room: roomId, name: myName }));
   ws.onclose = () => { $('status').textContent = '⚠️ Lost connection to the studio server. Reload to rejoin (any recording already made is safe).'; };
   ws.onmessage = async ({ data }) => {
     const msg = JSON.parse(data);

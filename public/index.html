@@ -11,16 +11,50 @@
     <div class="card">
       <h1>🎙️ Podcast Studio</h1>
       <p class="muted">Each person is recorded in full quality on their own device. Files upload while you talk, so a shaky connection won't ruin the recording.</p>
-      <button class="primary" id="create">Create a studio</button>
+
+      <form id="login" hidden>
+        <input id="password" type="password" placeholder="Host password" autocomplete="current-password" style="width:100%;margin-bottom:12px" />
+        <button class="primary" style="width:100%">Sign in</button>
+        <p id="loginError" class="muted" style="color:#ff8a8a" hidden></p>
+        <p class="muted">Are you a guest? Use the invite link your host sent you.</p>
+      </form>
+
+      <div id="host" hidden>
+        <button class="primary" id="create">Create a studio</button>
+      </div>
+
       <p class="muted" style="margin-top:20px">Use Chrome or Edge on a computer.</p>
     </div>
   </div>
   <script>
-    document.getElementById('create').onclick = async () => {
-      const { id, hostKey } = await (await fetch('/api/rooms', { method: 'POST' })).json();
-      localStorage.setItem('hostKey:' + id, hostKey);
+    const $ = (id) => document.getElementById(id);
+
+    async function refresh() {
+      const me = await (await fetch('/api/me')).json();
+      const signedIn = me.host || !me.passwordRequired;
+      $('login').hidden = signedIn;
+      $('host').hidden = !signedIn;
+    }
+
+    $('login').onsubmit = async (e) => {
+      e.preventDefault();
+      $('loginError').hidden = true;
+      const res = await fetch('/api/login', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: $('password').value }),
+      });
+      if (!res.ok) { $('loginError').textContent = 'Wrong password.'; $('loginError').hidden = false; return; }
+      refresh();
+    };
+
+    $('create').onclick = async () => {
+      const res = await fetch('/api/rooms', { method: 'POST' });
+      if (!res.ok) return refresh();
+      const { id } = await res.json();
       location.href = '/room/' + id;
     };
+
+    refresh();
   </script>
 </body>
 </html>
